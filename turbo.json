@@ -1,0 +1,34 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "globalDependencies": [".env", "packages/config/tsconfig.base.json"],
+  "globalEnv": ["NODE_ENV", "CI"],
+  "tasks": {
+    "build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**", ".next/**", "!.next/cache/**"]
+    },
+    "dev": {
+      "cache": false,
+      "persistent": true
+    },
+    "lint": {
+      "dependsOn": ["^build"]
+    },
+    "typecheck": {
+      "dependsOn": ["^build"]
+    },
+    "test": {
+      "dependsOn": ["^build"]
+    },
+    "openapi:spec": {
+      "dependsOn": ["build"],
+      "cache": false,
+      "outputs": ["openapi.json"]
+    },
+    "generate:client": {
+      "dependsOn": ["@goodspeed/api#openapi:spec"],
+      "cache": false,
+      "outputs": ["src/schema.d.ts"]
+    }
+  }
+}

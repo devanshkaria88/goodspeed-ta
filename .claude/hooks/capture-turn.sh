@@ -38,12 +38,8 @@ timestamp: $TIMESTAMP
 $LAST_TURN
 UPDATE_EOF
 
-cd "$PROJECT_DIR"
-if git rev-parse --git-dir >/dev/null 2>&1; then
-  git add -A >/dev/null 2>&1 || true
-  if ! git diff --cached --quiet 2>/dev/null; then
-    git commit -m "claude: turn @ $TIMESTAMP" >/dev/null 2>&1 || true
-  fi
-fi
+# NOTE: Auto-commit removed intentionally. The builder makes clean, explicit
+# per-phase commits, so a per-turn auto-commit would clutter history. The
+# cross-agent sync file (context/last_update.md) is still written above.
 
 exit 0

@@ -1,7 +1,31 @@
+# dependencies
 node_modules/
+
+# build output
 dist/
 build/
+.next/
+out/
+.turbo/
+
+# env
 .env
 .env.local
+.env.*.local
+
+# editor / tooling artifacts
+.specstory/
+.cursor/
+.cursorindexingignore
+context/
+context.md
+
+# misc
 .DS_Store
 *.log
+npm-debug.log*
+pnpm-debug.log*
+coverage/
+
+# NOTE: generated API client (packages/api-client/src/schema.d.ts) and
+# apps/api/openapi.json are committed on purpose. They are the contract artifacts.

@@ -1,0 +1,7 @@
+node_modules
+dist
+.next
+.turbo
+pnpm-lock.yaml
+packages/api-client/src/schema.d.ts
+apps/api/openapi.json

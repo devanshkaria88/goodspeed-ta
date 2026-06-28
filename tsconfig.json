@@ -1,0 +1,5 @@
+{
+  "//": "Editor convenience only. Each package and app owns its real tsconfig; type checks run per-project via `turbo run typecheck`.",
+  "files": [],
+  "include": []
+}

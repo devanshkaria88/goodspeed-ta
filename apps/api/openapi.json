@@ -1,0 +1,75 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/health": {
+      "get": {
+        "operationId": "HealthController_check",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Liveness + database connectivity. Public (no auth).",
+        "tags": [
+          "health"
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "Goodspeed Knowledge Base API",
+    "description": "RAG over your documents. The backend owns this contract.",
+    "version": "0.1.0",
+    "contact": {}
+  },
+  "tags": [],
+  "servers": [],
+  "components": {
+    "securitySchemes": {
+      "supabase": {
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "type": "http"
+      }
+    },
+    "schemas": {
+      "HealthResponseDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "example": "ok",
+            "description": "Overall API status."
+          },
+          "db": {
+            "enum": [
+              "up",
+              "down"
+            ],
+            "type": "string",
+            "example": "up",
+            "description": "Whether the database answered a probe query."
+          },
+          "timestamp": {
+            "type": "string",
+            "example": "2026-06-28T12:00:00.000Z",
+            "description": "Server time (ISO 8601)."
+          }
+        },
+        "required": [
+          "status",
+          "db",
+          "timestamp"
+        ]
+      }
+    }
+  }
+}
