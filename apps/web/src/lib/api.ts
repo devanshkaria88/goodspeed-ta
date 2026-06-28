@@ -1,9 +1,18 @@
 import { createApiClient } from '@goodspeed/api-client';
+import { getSupabase, isSupabaseConfigured } from './supabase';
 
-/**
- * Browser-side API client. Talks to the public API URL baked in at build time.
- * Auth (Bearer token from the Supabase session) is wired in Phase 1.
- */
 const baseUrl = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
 
-export const api = createApiClient({ baseUrl });
+/**
+ * The single typed API client for the browser. Every request automatically
+ * carries the current Supabase access token, so the API can verify it and
+ * enforce RLS. Types come from the generated OpenAPI client.
+ */
+export const api = createApiClient({
+  baseUrl,
+  getToken: async () => {
+    if (!isSupabaseConfigured) return null;
+    const { data } = await getSupabase().auth.getSession();
+    return data.session?.access_token ?? null;
+  },
+});

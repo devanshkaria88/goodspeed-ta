@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { AuthModule } from './auth/auth.module';
 import { DatabaseModule } from './database/database.module';
+import { DocumentsModule } from './documents/documents.module';
 import { HealthModule } from './health/health.module';
 
 @Module({
@@ -12,7 +14,9 @@ import { HealthModule } from './health/health.module';
       envFilePath: ['../../.env'],
     }),
     DatabaseModule,
+    AuthModule,
     HealthModule,
+    DocumentsModule,
   ],
 })
 export class AppModule {}

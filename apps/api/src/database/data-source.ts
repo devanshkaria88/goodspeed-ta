@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { join } from 'node:path';
 import { DataSource, type DataSourceOptions } from 'typeorm';
+import { SnakeNamingStrategy } from './snake-naming.strategy';
 
 /**
  * Single source of TypeORM connection options, shared by:
@@ -25,6 +26,7 @@ export function buildDataSourceOptions(): DataSourceOptions {
     type: 'postgres',
     url,
     ssl,
+    namingStrategy: new SnakeNamingStrategy(),
     // *.entity.{ts,js} anywhere under src (ts) / dist (js).
     entities: [join(__dirname, '..', '**', '*.entity.{ts,js}')],
     migrations: [join(__dirname, 'migrations', '*.{ts,js}')],

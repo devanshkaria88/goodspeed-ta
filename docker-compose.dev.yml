@@ -1,0 +1,39 @@
+# Optional local development database that stands in for Supabase, so the stack
+# can run and be tested without a Supabase project. NOT the production target.
+#
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up
+#
+# It mirrors the Supabase objects the app depends on: pgvector, the auth schema
+# with a native-compatible auth.uid(), and the anon/authenticated/service_role
+# roles. RLS behaves exactly as it does on Supabase.
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: goodspeed-dev-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: goodspeed
+    ports:
+      - "${DEV_DB_PORT:-5433}:5432"
+    volumes:
+      - dev_db_data:/var/lib/postgresql/data
+      - ./docker/dev-initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d goodspeed"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  api:
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@db:5432/goodspeed
+      DATABASE_SSL: "false"
+
+volumes:
+  dev_db_data:
