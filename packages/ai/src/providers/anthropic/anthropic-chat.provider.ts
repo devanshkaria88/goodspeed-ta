@@ -20,6 +20,11 @@ const MODELS: ModelInfo[] = [
 // Anthropic requires an explicit output cap.
 const DEFAULT_MAX_TOKENS = 4096;
 
+// Newer Anthropic models reject the `temperature` parameter ("deprecated for this
+// model"). They are omitted from the request so the model default applies. Extend
+// this set if Anthropic deprecates temperature on more models.
+const TEMPERATURE_UNSUPPORTED_MODELS = new Set(['claude-opus-4-8']);
+
 function toMessages(turns: ChatMessage[]): Anthropic.MessageParam[] {
   return turns.map((message) => ({
     role: message.role === 'assistant' ? 'assistant' : 'user',
@@ -44,15 +49,22 @@ export class AnthropicChatProvider implements LLMProvider {
     return estimateMessageTokens(messages);
   }
 
-  async chat(params: ChatCompletionParams): Promise<ChatResult> {
+  /** Common Messages API request, omitting temperature on models that reject it. */
+  private buildRequest(params: ChatCompletionParams): Anthropic.MessageCreateParamsNonStreaming {
     const { system, turns } = splitSystem(params.messages);
-    const message = await this.client.messages.create({
+    const sendTemperature =
+      params.temperature !== undefined && !TEMPERATURE_UNSUPPORTED_MODELS.has(params.model);
+    return {
       model: params.model,
       max_tokens: params.maxTokens ?? DEFAULT_MAX_TOKENS,
       system: system || undefined,
       messages: toMessages(turns),
-      temperature: params.temperature,
-    });
+      ...(sendTemperature ? { temperature: params.temperature } : {}),
+    };
+  }
+
+  async chat(params: ChatCompletionParams): Promise<ChatResult> {
+    const message = await this.client.messages.create(this.buildRequest(params));
 
     const content = message.content
       .filter((block): block is Anthropic.TextBlock => block.type === 'text')
@@ -72,13 +84,8 @@ export class AnthropicChatProvider implements LLMProvider {
   }
 
   async *chatStream(params: ChatCompletionParams): AsyncIterable<ChatChunk> {
-    const { system, turns } = splitSystem(params.messages);
     const stream = await this.client.messages.create({
-      model: params.model,
-      max_tokens: params.maxTokens ?? DEFAULT_MAX_TOKENS,
-      system: system || undefined,
-      messages: toMessages(turns),
-      temperature: params.temperature,
+      ...this.buildRequest(params),
       stream: true,
     });
 

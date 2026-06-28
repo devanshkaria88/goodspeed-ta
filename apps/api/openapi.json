@@ -854,13 +854,8 @@
         "type": "object",
         "properties": {
           "providerId": {
-            "enum": [
-              "anthropic",
-              "openai",
-              "gemini"
-            ],
             "type": "string",
-            "description": "Chat provider this key belongs to"
+            "description": "Chat provider id this key belongs to (one of GET /providers)"
           },
           "apiKey": {
             "type": "string",
@@ -947,12 +942,8 @@
             "description": "Optional title; derived from the first message if omitted"
           },
           "providerId": {
-            "enum": [
-              "anthropic",
-              "openai",
-              "gemini"
-            ],
-            "type": "string"
+            "type": "string",
+            "description": "Chat provider id (one of GET /providers)"
           },
           "model": {
             "type": "string",
@@ -1107,6 +1098,14 @@
             "type": "string",
             "maxLength": 20000,
             "description": "The user message to send"
+          },
+          "providerId": {
+            "type": "string",
+            "description": "Switch the conversation to this provider id for this turn onward"
+          },
+          "model": {
+            "type": "string",
+            "description": "Switch the conversation to this model for this turn onward"
           }
         },
         "required": [

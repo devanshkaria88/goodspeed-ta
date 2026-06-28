@@ -4,7 +4,8 @@ import {
   AnthropicChatFactory,
   GeminiChatFactory,
   GeminiEmbeddingProvider,
-  OpenAIChatFactory,
+  OPENAI_COMPATIBLE_PROVIDERS,
+  OpenAICompatibleFactory,
   ProviderRegistry,
   type EmbeddingProvider,
 } from '@goodspeed/ai';
@@ -15,8 +16,10 @@ export const PROVIDER_REGISTRY = 'PROVIDER_REGISTRY';
 
 /**
  * Wires the AI layer into Nest. The embedding provider is pinned and server-keyed.
- * The registry is the single seam for chat providers; adding a vendor is one
- * `registry.register(...)` line here plus its adapter file, with no other changes.
+ * The registry is the single seam for chat providers. Anthropic and Gemini each
+ * have their own adapter (their APIs differ). Every OpenAI-compatible vendor is
+ * registered from the catalog, so adding one (Groq, Together, OpenRouter, Ollama,
+ * ...) is a config entry in that catalog, with zero code or app changes here.
  */
 @Global()
 @Module({
@@ -31,11 +34,14 @@ export const PROVIDER_REGISTRY = 'PROVIDER_REGISTRY';
       provide: PROVIDER_REGISTRY,
       inject: [EMBEDDING_PROVIDER],
       useFactory: (embeddings: EmbeddingProvider): ProviderRegistry => {
-        // Registering a factory is the entire cost of adding a chat vendor.
-        return new ProviderRegistry(embeddings)
+        const registry = new ProviderRegistry(embeddings)
           .register(new AnthropicChatFactory())
-          .register(new OpenAIChatFactory())
           .register(new GeminiChatFactory());
+        // Every OpenAI-compatible provider in the catalog, registered from config.
+        for (const config of OPENAI_COMPATIBLE_PROVIDERS) {
+          registry.register(new OpenAICompatibleFactory(config));
+        }
+        return registry;
       },
     },
   ],

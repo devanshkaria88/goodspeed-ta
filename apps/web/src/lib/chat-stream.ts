@@ -1,10 +1,16 @@
 import { apiBaseUrl, getAccessToken } from './api';
-import type { MessageDto } from './api-types';
+import type { MessageDto, ProviderId } from './api-types';
 
 export interface StreamHandlers {
   onDelta: (delta: string) => void;
   onDone: (payload: { userMessage: MessageDto; assistantMessage: MessageDto }) => void;
   onError: (message: string) => void;
+}
+
+/** Optional mid-chat provider/model switch sent alongside the message. */
+export interface StreamOverride {
+  providerId?: ProviderId;
+  model?: string;
 }
 
 /**
@@ -16,6 +22,7 @@ export async function streamMessage(
   conversationId: string,
   content: string,
   handlers: StreamHandlers,
+  override?: StreamOverride,
 ): Promise<void> {
   const token = await getAccessToken();
   const response = await fetch(
@@ -27,7 +34,7 @@ export async function streamMessage(
         Accept: 'text/event-stream',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      body: JSON.stringify({ content }),
+      body: JSON.stringify({ content, ...override }),
     },
   );
 

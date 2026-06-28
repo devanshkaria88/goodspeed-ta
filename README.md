@@ -13,9 +13,11 @@ Gemini) with your own API key. Replies stream token by token.
 - **Documents** — create, edit, tag, delete. Upload PDF or TXT files. Each
   document is chunked and embedded for retrieval the moment it is saved.
 - **Chat** — ask questions and get answers grounded in your documents. Sources
-  are cited inline as `[n]` and expand to the exact chunks that grounded the
-  answer. Replies stream over Server-Sent Events.
-- **Providers** — bring your own key for Anthropic, OpenAI, or Gemini. Keys are
+  are cited inline as `[n]` and expand to only the chunks the answer actually
+  cited. Replies stream over Server-Sent Events. You can switch provider and
+  model mid-conversation; each reply records the model that produced it.
+- **Providers** — bring your own key for Anthropic, Gemini, or any OpenAI-compatible
+  provider (OpenAI, Groq, Together AI, OpenRouter, a local Ollama). Keys are
   encrypted at rest and never returned to the browser. The model list comes from
   the provider, never hardcoded in the frontend.
 - **Context management** — every turn is counted against the model's context
@@ -57,18 +59,26 @@ it. Supabase's native `auth.uid()` plus a row-level-security policy on every
 table then enforce that you only ever touch your own rows. `document_chunks` and
 `messages` carry a denormalized `user_id` so the policies need no join.
 
-**One provider-neutral port, one adapter per vendor.** Application code depends
-on `LLMProvider` and `EmbeddingProvider` interfaces, never a vendor SDK. Each
-provider is a single adapter file plus one `registry.register(...)` line. Adding
-a provider touches no application code. Embeddings are pinned to one model so the
-`vector(768)` column stays consistent across the corpus.
+**One provider-neutral port, one adapter per API shape.** Application code depends
+on `LLMProvider` and `EmbeddingProvider` interfaces, never a vendor SDK. The key
+move is that the adapter is per protocol, not per vendor. OpenAI, Groq, Together,
+OpenRouter, and Ollama all speak the same `/v1/chat/completions` protocol and
+differ only by base URL and key, so they share one `OpenAICompatibleProvider`.
+Adding any of them is a config entry in `packages/ai/src/providers/openai-compatible/catalog.ts`
+(an id, a label, a base URL, its models), with no new code, no new type, and no
+application-code change. Anthropic and Gemini have genuinely different APIs, so
+they each get their own adapter. Provider ids are validated against the registry
+at runtime, not a fixed enum, so the catalog is the single source of truth.
+Embeddings are pinned to one model so the `vector(768)` column stays consistent.
 
 **RAG pipeline.** On write, a document is split by a recursive, token-aware
 chunker (paragraph → sentence → clause → word, with overlap), each chunk is
 embedded with Gemini, and the chunks are stored with their vectors. On read, the
-question is embedded and matched by cosine distance over an HNSW index. The
-retrieved chunks are numbered and placed in the system prompt; the model cites
-them as `[n]`, and the chunk ids are stored on the message for the citation UI.
+question is embedded and matched by cosine distance over an HNSW index, then
+filtered by a relevance floor so unrelated chunks never enter the prompt. The
+kept chunks are numbered in the system prompt; the model cites them as `[n]`. The
+stored message keeps only the chunks the answer actually cited (renumbered to stay
+aligned), so the citation list shows real sources rather than everything retrieved.
 
 ## Tech stack
 
@@ -187,5 +197,13 @@ path is testable without a Supabase project.
 - **Citations resolve live.** If a document is edited after an answer, its old
   chunk ids are gone and those citations won't resolve. Snapshotting the cited
   text on the message would make citations durable.
-- **Provider model lists are static per adapter.** They could be driven by each
-  provider's live models endpoint where one exists.
+- **Model lists are curated config, not discovered.** Each provider's models live
+  in config (the OpenAI-compatible catalog, or the Anthropic/Gemini adapter), so
+  swapping a model is a config edit. The natural next step is to read each
+  provider's `GET /v1/models` at runtime, which matters most for Ollama, where the
+  available models depend on what the user has pulled locally.
+- **OpenAI-compatible quirks aren't all normalized.** A few providers deviate from
+  the spec in small ways (OpenRouter wants attribution headers, some reject
+  certain sampling params, Ollama is keyless). The adapter handles the keyless
+  case; a production version would carry per-provider request tweaks in the same
+  catalog entry.

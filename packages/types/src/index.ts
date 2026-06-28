@@ -7,9 +7,11 @@
  * need to agree on.
  */
 
-/** Chat providers the system can talk to. Adding one is an adapter + registry entry. */
-export const PROVIDER_IDS = ['anthropic', 'openai', 'gemini'] as const;
-export type ProviderId = (typeof PROVIDER_IDS)[number];
+// Chat providers are not a fixed list here. They are registered at runtime in the
+// provider registry: Anthropic and Gemini have their own adapters, and every
+// OpenAI-compatible vendor comes from the catalog as config. The API exposes the
+// live set through GET /providers, which is the single source of truth the
+// frontend reads. So there is deliberately no PROVIDER_IDS enum to drift.
 
 /** Provider-neutral message roles. */
 export type ChatRole = 'system' | 'user' | 'assistant';

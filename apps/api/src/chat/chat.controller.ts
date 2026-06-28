@@ -75,7 +75,10 @@ export class ChatController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: SendMessageDto,
   ): Promise<SendMessageResponseDto> {
-    const { userMessage, assistantMessage } = await this.chat.sendMessage(user.id, id, dto.content);
+    const { userMessage, assistantMessage } = await this.chat.sendMessage(user.id, id, dto.content, {
+      providerId: dto.providerId,
+      model: dto.model,
+    });
     return {
       userMessage: toMessageDto(userMessage),
       assistantMessage: toMessageDto(assistantMessage),
@@ -108,6 +111,7 @@ export class ChatController {
         id,
         dto.content,
         (delta) => writeEvent(res, 'delta', { delta }),
+        { providerId: dto.providerId, model: dto.model },
       );
       writeEvent(res, 'done', {
         userMessage: toMessageDto(userMessage),

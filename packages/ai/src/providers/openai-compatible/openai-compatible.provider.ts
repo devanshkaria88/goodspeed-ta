@@ -10,28 +10,46 @@ import type {
 import type { ChatProviderFactory } from '../../registry/provider-registry';
 import { estimateMessageTokens } from '../../rag/token-estimator';
 
-const MODELS: ModelInfo[] = [
-  { id: 'gpt-4.1', label: 'GPT-4.1', contextWindow: 1_047_576 },
-  { id: 'gpt-4.1-mini', label: 'GPT-4.1 mini', contextWindow: 1_047_576 },
-  { id: 'gpt-4o', label: 'GPT-4o', contextWindow: 128_000 },
-];
+/**
+ * Everything needed to talk to one OpenAI-compatible endpoint. This is the unit
+ * of configuration: OpenAI, Groq, Together, OpenRouter, and a local Ollama all
+ * speak the same `/v1/chat/completions` protocol and differ only by these fields.
+ * Adding such a provider is adding one of these objects, with no new code.
+ */
+export interface OpenAICompatibleConfig {
+  id: string;
+  label: string;
+  /** Base URL ending in the OpenAI-style version path, e.g. https://api.groq.com/openai/v1 */
+  baseURL: string;
+  /** Models this endpoint serves, with context windows for budgeting. */
+  models: ModelInfo[];
+  /** False for keyless local servers (Ollama). A placeholder is sent so the SDK is happy. */
+  apiKeyRequired?: boolean;
+}
 
 function toMessages(messages: ChatMessage[]): OpenAI.Chat.Completions.ChatCompletionMessageParam[] {
-  // OpenAI takes the system prompt inline, so the neutral roles map one to one.
+  // The OpenAI protocol takes the system prompt inline, so neutral roles map one to one.
   return messages.map((message) => ({ role: message.role, content: message.content }));
 }
 
-/** OpenAI chat adapter. Maps the neutral port to the stable Chat Completions API. */
-export class OpenAIChatProvider implements LLMProvider {
-  readonly id = 'openai';
+/**
+ * One adapter for every OpenAI-compatible vendor. The base URL (and key) come from
+ * config, so the same code serves OpenAI, Groq, Together, OpenRouter, and Ollama.
+ */
+export class OpenAICompatibleProvider implements LLMProvider {
+  readonly id: string;
   private readonly client: OpenAI;
+  private readonly models: ModelInfo[];
 
-  constructor(apiKey: string) {
-    this.client = new OpenAI({ apiKey });
+  constructor(config: OpenAICompatibleConfig, apiKey: string) {
+    this.id = config.id;
+    this.models = config.models;
+    // Keyless endpoints (Ollama) still need a non-empty string for the SDK.
+    this.client = new OpenAI({ apiKey: apiKey || 'not-required', baseURL: config.baseURL });
   }
 
   listModels(): ModelInfo[] {
-    return MODELS;
+    return this.models;
   }
 
   countTokens(messages: ChatMessage[]): number {
@@ -86,15 +104,27 @@ export class OpenAIChatProvider implements LLMProvider {
   }
 }
 
-export class OpenAIChatFactory implements ChatProviderFactory {
-  readonly id = 'openai';
-  readonly label = 'OpenAI';
+/**
+ * Builds an OpenAICompatibleProvider from a config entry. The registry registers
+ * one of these per entry in the catalog, so the catalog is the only thing that
+ * changes when a new OpenAI-compatible vendor is added.
+ */
+export class OpenAICompatibleFactory implements ChatProviderFactory {
+  constructor(private readonly config: OpenAICompatibleConfig) {}
+
+  get id(): string {
+    return this.config.id;
+  }
+
+  get label(): string {
+    return this.config.label;
+  }
 
   listModels(): ModelInfo[] {
-    return MODELS;
+    return this.config.models;
   }
 
   create(apiKey: string): LLMProvider {
-    return new OpenAIChatProvider(apiKey);
+    return new OpenAICompatibleProvider(this.config, apiKey);
   }
 }

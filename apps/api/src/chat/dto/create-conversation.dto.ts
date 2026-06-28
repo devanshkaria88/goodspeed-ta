@@ -1,6 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
-import { PROVIDER_IDS, type ProviderId } from '@goodspeed/types';
+import { IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
 
 export class CreateConversationDto {
   @ApiPropertyOptional({ description: 'Optional title; derived from the first message if omitted' })
@@ -9,9 +8,11 @@ export class CreateConversationDto {
   @MaxLength(200)
   title?: string;
 
-  @ApiProperty({ enum: PROVIDER_IDS })
-  @IsIn(PROVIDER_IDS)
-  providerId!: ProviderId;
+  // Validated against the registry, not a fixed enum, so config-driven providers work.
+  @ApiProperty({ description: 'Chat provider id (one of GET /providers)' })
+  @IsString()
+  @IsNotEmpty()
+  providerId!: string;
 
   @ApiProperty({ description: 'Model id from the provider listModels()' })
   @IsString()

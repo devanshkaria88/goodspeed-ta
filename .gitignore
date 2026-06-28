@@ -29,3 +29,6 @@ coverage/
 
 # NOTE: generated API client (packages/api-client/src/schema.d.ts) and
 # apps/api/openapi.json are committed on purpose. They are the contract artifacts.
+
+# TypeScript incremental build cache (machine-local)
+*.tsbuildinfo

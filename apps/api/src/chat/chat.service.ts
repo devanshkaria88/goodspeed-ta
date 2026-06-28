@@ -13,6 +13,7 @@ import { ConversationEntity } from './conversation.entity';
 import { MessageEntity } from './message.entity';
 import { ContextManagerService, type HistoryTurn } from './context-manager.service';
 import { ConversationSummaryService } from './conversation-summary.service';
+import { filterToCitedSources } from './citation-filter';
 import type { CreateConversationDto } from './dto/create-conversation.dto';
 
 const RETRIEVAL_LIMIT = 6;
@@ -36,6 +37,12 @@ interface PreparedTurn {
   retrievedChunkIds: string[];
   userMessage: MessageEntity;
   isFirstExchange: boolean;
+}
+
+/** Optional per-turn provider/model switch (the user changed the dropdowns mid-chat). */
+export interface ModelOverride {
+  providerId?: string;
+  model?: string;
 }
 
 /**
@@ -103,9 +110,10 @@ export class ChatService {
     userId: string,
     conversationId: string,
     content: string,
+    override?: ModelOverride,
   ): Promise<{ userMessage: MessageEntity; assistantMessage: MessageEntity }> {
     const conversation = await this.getConversation(conversationId);
-    const prepared = await this.prepareTurn(conversation, userId, content);
+    const prepared = await this.prepareTurn(conversation, userId, content, override);
 
     const result = await prepared.provider.chat({
       model: conversation.model,
@@ -129,9 +137,10 @@ export class ChatService {
     conversationId: string,
     content: string,
     onDelta: (delta: string) => void,
+    override?: ModelOverride,
   ): Promise<{ userMessage: MessageEntity; assistantMessage: MessageEntity }> {
     const conversation = await this.getConversation(conversationId);
-    const prepared = await this.prepareTurn(conversation, userId, content);
+    const prepared = await this.prepareTurn(conversation, userId, content, override);
 
     let text = '';
     let usage: TokenUsage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 };
@@ -163,7 +172,13 @@ export class ChatService {
     conversation: ConversationEntity,
     userId: string,
     content: string,
+    override?: ModelOverride,
   ): Promise<PreparedTurn> {
+    // A mid-chat provider/model switch updates the conversation for this turn
+    // onward. Each assistant message still records the model that produced it, so
+    // history and usage stay accurate across switches.
+    this.applyOverride(conversation, override);
+
     const apiKey = await this.providerKeys.getDecryptedKey(conversation.providerId);
     if (!apiKey) {
       throw new BadRequestException(
@@ -236,6 +251,23 @@ export class ChatService {
     };
   }
 
+  /** Validate and apply a mid-chat provider/model switch onto the conversation. */
+  private applyOverride(conversation: ConversationEntity, override?: ModelOverride): void {
+    if (!override) return;
+    const providerId = override.providerId ?? conversation.providerId;
+    const model = override.model ?? conversation.model;
+    if (providerId === conversation.providerId && model === conversation.model) return;
+
+    if (!this.registry.isKnownProvider(providerId)) {
+      throw new BadRequestException(`Unknown provider "${providerId}"`);
+    }
+    if (!this.findModel(providerId, model)) {
+      throw new BadRequestException(`Unknown model "${model}" for ${providerId}`);
+    }
+    conversation.providerId = providerId;
+    conversation.model = model;
+  }
+
   private async persistAssistant(
     conversation: ConversationEntity,
     userId: string,
@@ -243,13 +275,15 @@ export class ChatService {
     prepared: PreparedTurn,
     result: { content: string; usage: TokenUsage },
   ): Promise<MessageEntity> {
+    // Keep only the sources the reply actually cited, renumbered to stay aligned.
+    const cited = filterToCitedSources(result.content, prepared.retrievedChunkIds);
     const assistantMessage = await this.messages.save(
       this.messages.create({
         conversationId: conversation.id,
         userId,
         role: 'assistant',
-        content: result.content,
-        retrievedChunkIds: prepared.retrievedChunkIds,
+        content: cited.content,
+        retrievedChunkIds: cited.chunkIds,
         promptTokens: result.usage.promptTokens,
         completionTokens: result.usage.completionTokens,
         totalTokens: result.usage.totalTokens,

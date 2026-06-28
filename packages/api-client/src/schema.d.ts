@@ -307,11 +307,8 @@ export interface components {
             snippet: string;
         };
         CreateProviderKeyDto: {
-            /**
-             * @description Chat provider this key belongs to
-             * @enum {string}
-             */
-            providerId: "anthropic" | "openai" | "gemini";
+            /** @description Chat provider id this key belongs to (one of GET /providers) */
+            providerId: string;
             /** @description The provider API key. Stored encrypted, never returned. */
             apiKey: string;
         };
@@ -336,8 +333,8 @@ export interface components {
         CreateConversationDto: {
             /** @description Optional title; derived from the first message if omitted */
             title?: string;
-            /** @enum {string} */
-            providerId: "anthropic" | "openai" | "gemini";
+            /** @description Chat provider id (one of GET /providers) */
+            providerId: string;
             /** @description Model id from the provider listModels() */
             model: string;
         };
@@ -378,6 +375,10 @@ export interface components {
         SendMessageDto: {
             /** @description The user message to send */
             content: string;
+            /** @description Switch the conversation to this provider id for this turn onward */
+            providerId?: string;
+            /** @description Switch the conversation to this model for this turn onward */
+            model?: string;
         };
         SendMessageResponseDto: {
             userMessage: components["schemas"]["MessageDto"];

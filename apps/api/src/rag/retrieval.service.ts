@@ -23,6 +23,15 @@ const DEFAULT_LIMIT = 6;
 const SNIPPET_LENGTH = 300;
 
 /**
+ * Minimum cosine similarity for a chunk to count as relevant. Gemini's normalized
+ * embeddings put unrelated English text around ~0.5, so anything at or below that
+ * is noise rather than a real match. The floor keeps the noise out of both the
+ * prompt context and the cited sources, so an off-topic question retrieves nothing
+ * instead of the six nearest-but-irrelevant chunks. Tune per embedding model.
+ */
+const MIN_SIMILARITY = 0.52;
+
+/**
  * Vector search over the caller's chunks. RLS restricts the scan to the user's
  * rows, so retrieval can never surface another user's content.
  */
@@ -33,7 +42,11 @@ export class RetrievalService {
     @Inject(EMBEDDING_PROVIDER) private readonly embeddings: EmbeddingProvider,
   ) {}
 
-  async search(query: string, limit: number = DEFAULT_LIMIT): Promise<RetrievedChunk[]> {
+  async search(
+    query: string,
+    limit: number = DEFAULT_LIMIT,
+    minSimilarity: number = MIN_SIMILARITY,
+  ): Promise<RetrievedChunk[]> {
     const trimmed = query.trim();
     if (!trimmed) return [];
 
@@ -52,12 +65,17 @@ export class RetrievalService {
         [literal, limit],
       );
 
-    return rows.map((row) => ({
-      id: row.id,
-      documentId: row.documentId,
-      content: row.content,
-      similarity: Number(row.similarity),
-    }));
+    // Drop chunks below the relevance floor so only genuine matches reach the
+    // prompt and the citation list. The index already returned the nearest rows;
+    // this trims the irrelevant tail the corpus is too small to push out.
+    return rows
+      .map((row) => ({
+        id: row.id,
+        documentId: row.documentId,
+        content: row.content,
+        similarity: Number(row.similarity),
+      }))
+      .filter((chunk) => chunk.similarity >= minSimilarity);
   }
 
   /**

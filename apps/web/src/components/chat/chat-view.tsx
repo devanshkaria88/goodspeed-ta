@@ -32,6 +32,9 @@ export function ChatView() {
 
   const configured = providers.filter((p) => p.configured);
   const activeProvider = providers.find((p) => p.id === providerId);
+  // Switchable mid-chat: only providers with a key, plus whatever the open
+  // conversation currently uses (so its value still renders if its key was removed).
+  const providerOptions = providers.filter((p) => p.configured || p.id === providerId);
 
   const loadConversations = useCallback(async () => {
     const { data } = await api.GET('/conversations');
@@ -124,27 +127,32 @@ export function ChatView() {
     const placeholder: MessageDto = { ...optimisticUser, id: streamId, role: 'assistant', content: '' };
     setMessages((prev) => [...prev, optimisticUser, placeholder]);
 
-    await streamMessage(conversationId, content, {
-      onDelta: (delta) =>
-        setMessages((prev) =>
-          prev.map((m) => (m.id === streamId ? { ...m, content: m.content + delta } : m)),
-        ),
-      onDone: ({ userMessage, assistantMessage }) => {
-        setMessages((prev) => [
-          ...prev.filter((m) => m.id !== userTempId && m.id !== streamId),
-          userMessage,
-          assistantMessage,
-        ]);
-        setSending(false);
-        void loadConversations();
+    await streamMessage(
+      conversationId,
+      content,
+      {
+        onDelta: (delta) =>
+          setMessages((prev) =>
+            prev.map((m) => (m.id === streamId ? { ...m, content: m.content + delta } : m)),
+          ),
+        onDone: ({ userMessage, assistantMessage }) => {
+          setMessages((prev) => [
+            ...prev.filter((m) => m.id !== userTempId && m.id !== streamId),
+            userMessage,
+            assistantMessage,
+          ]);
+          setSending(false);
+          void loadConversations();
+        },
+        onError: (message) => {
+          setMessages((prev) => prev.filter((m) => m.id !== userTempId && m.id !== streamId));
+          setInput(content);
+          setSending(false);
+          toast.error(message);
+        },
       },
-      onError: (message) => {
-        setMessages((prev) => prev.filter((m) => m.id !== userTempId && m.id !== streamId));
-        setInput(content);
-        setSending(false);
-        toast.error(message);
-      },
-    });
+      { providerId: providerId as ProviderId, model },
+    );
   };
 
   if (!ready) {
@@ -191,14 +199,14 @@ export function ChatView() {
               aria-label="Provider"
               className="max-w-[180px]"
               value={providerId}
-              disabled={Boolean(activeId) || configured.length === 0}
+              disabled={configured.length === 0}
               onChange={(event) => {
                 setProviderId(event.target.value);
                 const next = providers.find((p) => p.id === event.target.value);
                 setModel(next?.models[0]?.id ?? '');
               }}
             >
-              {(activeId ? providers : configured).map((provider) => (
+              {providerOptions.map((provider) => (
                 <option key={provider.id} value={provider.id}>
                   {provider.label}
                 </option>
@@ -208,7 +216,7 @@ export function ChatView() {
               aria-label="Model"
               className="max-w-[220px]"
               value={model}
-              disabled={Boolean(activeId) || !activeProvider}
+              disabled={!activeProvider}
               onChange={(event) => setModel(event.target.value)}
             >
               {activeProvider?.models.map((m) => (

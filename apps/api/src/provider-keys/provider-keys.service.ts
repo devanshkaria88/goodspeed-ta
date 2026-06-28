@@ -1,6 +1,7 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
-import type { ProviderKeyRecord } from '@goodspeed/ai';
+import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import type { ProviderKeyRecord, ProviderRegistry } from '@goodspeed/ai';
 import { TransactionContextService } from '../database/transaction-context.service';
+import { PROVIDER_REGISTRY } from '../ai/ai.module';
 import { EncryptionService } from '../crypto/encryption.service';
 import { ProviderKeyEntity } from './provider-key.entity';
 
@@ -14,6 +15,7 @@ export class ProviderKeysService {
   constructor(
     private readonly tx: TransactionContextService,
     private readonly encryption: EncryptionService,
+    @Inject(PROVIDER_REGISTRY) private readonly registry: ProviderRegistry,
   ) {}
 
   private get repo() {
@@ -21,6 +23,9 @@ export class ProviderKeysService {
   }
 
   async upsert(userId: string, providerId: string, apiKey: string): Promise<ProviderKeyEntity> {
+    if (!this.registry.isKnownProvider(providerId)) {
+      throw new BadRequestException(`Unknown provider "${providerId}"`);
+    }
     const encryptedKey = this.encryption.encrypt(apiKey);
     const existing = await this.repo.findOne({ where: { providerId } });
     if (existing) {
