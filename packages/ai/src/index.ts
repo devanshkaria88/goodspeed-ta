@@ -13,6 +13,14 @@ export * from './registry';
 // Embedding adapter (pinned provider).
 export { GeminiEmbeddingProvider } from './providers/gemini/gemini-embedding.provider';
 
+// Chat adapters + factories. Registering a factory is all it takes to add a vendor.
+export {
+  AnthropicChatProvider,
+  AnthropicChatFactory,
+} from './providers/anthropic/anthropic-chat.provider';
+export { OpenAIChatProvider, OpenAIChatFactory } from './providers/openai/openai-chat.provider';
+export { GeminiChatProvider, GeminiChatFactory } from './providers/gemini/gemini-chat.provider';
+
 // RAG utilities.
 export { chunkText } from './rag/chunker';
 export type { Chunk, ChunkOptions } from './rag/chunker';

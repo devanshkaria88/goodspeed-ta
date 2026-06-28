@@ -1,7 +1,10 @@
 import { Global, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
+  AnthropicChatFactory,
+  GeminiChatFactory,
   GeminiEmbeddingProvider,
+  OpenAIChatFactory,
   ProviderRegistry,
   type EmbeddingProvider,
 } from '@goodspeed/ai';
@@ -28,10 +31,11 @@ export const PROVIDER_REGISTRY = 'PROVIDER_REGISTRY';
       provide: PROVIDER_REGISTRY,
       inject: [EMBEDDING_PROVIDER],
       useFactory: (embeddings: EmbeddingProvider): ProviderRegistry => {
-        const registry = new ProviderRegistry(embeddings);
-        // Chat provider factories are registered in Phase 4, e.g.:
-        //   registry.register(new AnthropicChatFactory());
-        return registry;
+        // Registering a factory is the entire cost of adding a chat vendor.
+        return new ProviderRegistry(embeddings)
+          .register(new AnthropicChatFactory())
+          .register(new OpenAIChatFactory())
+          .register(new GeminiChatFactory());
       },
     },
   ],
