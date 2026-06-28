@@ -1,9 +1,9 @@
 import { Module } from '@nestjs/common';
-import { ProviderKeysModule } from '../provider-keys/provider-keys.module';
+import { CustomProvidersModule } from '../custom-providers/custom-providers.module';
 import { ProvidersController } from './providers.controller';
 
 @Module({
-  imports: [ProviderKeysModule],
+  imports: [CustomProvidersModule],
   controllers: [ProvidersController],
 })
 export class ProvidersModule {}

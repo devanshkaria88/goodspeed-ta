@@ -17,9 +17,11 @@ Gemini) with your own API key. Replies stream token by token.
   cited. Replies stream over Server-Sent Events. You can switch provider and
   model mid-conversation; each reply records the model that produced it.
 - **Providers** — bring your own key for Anthropic, Gemini, or any OpenAI-compatible
-  provider (OpenAI, Groq, Together AI, OpenRouter, a local Ollama). Keys are
-  encrypted at rest and never returned to the browser. The model list comes from
-  the provider, never hardcoded in the frontend.
+  provider (OpenAI, Groq, Together AI, OpenRouter, a local Ollama). You can also add
+  your own provider at runtime from Settings by giving a base URL, models, and an
+  optional key, so any OpenAI-spec endpoint (a self-hosted model, a gateway) works
+  without a code change. Keys are encrypted at rest and never returned to the
+  browser. The model list comes from the provider, never hardcoded in the frontend.
 - **Context management** — every turn is counted against the model's context
   window. Long conversations are compacted into a reusable running summary
   instead of being truncated.
@@ -70,6 +72,15 @@ application-code change. Anthropic and Gemini have genuinely different APIs, so
 they each get their own adapter. Provider ids are validated against the registry
 at runtime, not a fixed enum, so the catalog is the single source of truth.
 Embeddings are pinned to one model so the `vector(768)` column stays consistent.
+
+Users can go one step further and register their own provider at runtime. A custom
+provider is a per-user row (base URL, models, an encrypted optional key) reused
+through the same `OpenAICompatibleProvider`. A `ProviderResolver` dispatches by id:
+built-in ids go through the static registry, `custom:<uuid>` ids are looked up in
+the RLS-scoped `custom_providers` table. Custom providers are never registered into
+the process-global registry, which would leak one user's providers to everyone, so
+resolution stays a per-request DB lookup and the chat layer stays oblivious to the
+distinction.
 
 **RAG pipeline.** On write, a document is split by a recursive, token-aware
 chunker (paragraph → sentence → clause → word, with overlap), each chunk is
@@ -207,3 +218,15 @@ path is testable without a Supabase project.
   certain sampling params, Ollama is keyless). The adapter handles the keyless
   case; a production version would carry per-provider request tweaks in the same
   catalog entry.
+- **Custom providers are an intentional, authenticated egress primitive.** A
+  user-supplied base URL means the server makes outbound calls to wherever they
+  point. Because local Ollama and self-hosted endpoints are a core use case, we
+  deliberately allow localhost and private ranges and block only cloud-metadata
+  hosts, alongside requiring http(s), rejecting embedded credentials, capping
+  sizes, and a request timeout. What is not built and would matter in production:
+  DNS-rebinding protection (resolve-then-pin), an egress allowlist or proxy,
+  redirect re-validation, and a per-user rate limit on custom-provider calls.
+- **Custom model context windows are user-declared.** A custom provider's context
+  window comes from the form (default 128k) rather than being discovered, so a
+  wrong value would mis-size the context budget. `GET /v1/models` discovery would
+  fix both this and the static built-in lists.

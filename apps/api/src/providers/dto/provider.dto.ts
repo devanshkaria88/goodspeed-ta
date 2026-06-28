@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class ModelDto {
   @ApiProperty()
@@ -18,8 +18,14 @@ export class ProviderDto {
   @ApiProperty()
   label!: string;
 
-  @ApiProperty({ description: 'Whether the current user has a stored key for this provider' })
+  @ApiProperty({ description: 'Whether the provider is usable (a stored key, or a custom provider)' })
   configured!: boolean;
+
+  @ApiProperty({ description: 'True for a user-defined custom provider' })
+  isCustom!: boolean;
+
+  @ApiPropertyOptional({ description: 'Base URL, set only for custom providers' })
+  baseUrl?: string;
 
   @ApiProperty({ type: [ModelDto] })
   models!: ModelDto[];

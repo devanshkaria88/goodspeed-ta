@@ -1,32 +1,29 @@
-import { Controller, Get, Inject } from '@nestjs/common';
+import { Controller, Get } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
-import type { ProviderRegistry } from '@goodspeed/ai';
-import { PROVIDER_REGISTRY } from '../ai/ai.module';
-import { ProviderKeysService } from '../provider-keys/provider-keys.service';
+import { ProviderResolver } from '../custom-providers/provider-resolver.service';
 import { ProviderDto } from './dto/provider.dto';
 
 /**
- * The provider catalog. Models come from each provider's listModels(), never
- * hardcoded in the frontend. `configured` reflects whether the user has a key, so
- * the UI can show all providers in settings but only configured ones for chat.
+ * The provider catalog: built-in providers plus the user's custom ones. Models come
+ * from each provider's models, never hardcoded in the frontend. `configured`
+ * reflects whether the provider is usable (a built-in with a stored key, or any
+ * custom one), so the UI shows all in settings but only configured ones for chat.
  */
 @ApiTags('providers')
 @ApiBearerAuth('supabase')
 @Controller('providers')
 export class ProvidersController {
-  constructor(
-    @Inject(PROVIDER_REGISTRY) private readonly registry: ProviderRegistry,
-    private readonly keys: ProviderKeysService,
-  ) {}
+  constructor(private readonly resolver: ProviderResolver) {}
 
   @Get()
   @ApiOkResponse({ type: [ProviderDto] })
   async list(): Promise<ProviderDto[]> {
-    const configured = new Set(await this.keys.listProviderIds());
-    return this.registry.listAllProviders().map((provider) => ({
+    return (await this.resolver.listDescriptors()).map((provider) => ({
       id: provider.id,
       label: provider.label,
-      configured: configured.has(provider.id),
+      configured: provider.configured,
+      isCustom: provider.isCustom,
+      baseUrl: provider.baseUrl,
       models: provider.models.map((model) => ({
         id: model.id,
         label: model.label,

@@ -44,8 +44,14 @@ export class OpenAICompatibleProvider implements LLMProvider {
   constructor(config: OpenAICompatibleConfig, apiKey: string) {
     this.id = config.id;
     this.models = config.models;
-    // Keyless endpoints (Ollama) still need a non-empty string for the SDK.
-    this.client = new OpenAI({ apiKey: apiKey || 'not-required', baseURL: config.baseURL });
+    this.client = new OpenAI({
+      // Keyless endpoints (Ollama) still need a non-empty string for the SDK.
+      apiKey: apiKey || 'not-required',
+      baseURL: config.baseURL,
+      // A user-supplied endpoint could hang; cap the wait and do not amplify retries.
+      timeout: 30_000,
+      maxRetries: 0,
+    });
   }
 
   listModels(): ModelInfo[] {

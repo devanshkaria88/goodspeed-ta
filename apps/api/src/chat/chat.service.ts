@@ -1,14 +1,9 @@
-import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import {
-  estimateTokens,
-  type LLMProvider,
-  type ProviderRegistry,
-  type TokenUsage,
-} from '@goodspeed/ai';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { estimateTokens, type LLMProvider, type TokenUsage } from '@goodspeed/ai';
 import { TransactionContextService } from '../database/transaction-context.service';
-import { PROVIDER_REGISTRY } from '../ai/ai.module';
 import { RetrievalService } from '../rag/retrieval.service';
-import { ProviderKeysService } from '../provider-keys/provider-keys.service';
+import { ProviderResolver } from '../custom-providers/provider-resolver.service';
+import { isCustomProviderId } from '../custom-providers/custom-provider-id';
 import { ConversationEntity } from './conversation.entity';
 import { MessageEntity } from './message.entity';
 import { ContextManagerService, type HistoryTurn } from './context-manager.service';
@@ -55,10 +50,9 @@ export class ChatService {
   constructor(
     private readonly tx: TransactionContextService,
     private readonly retrieval: RetrievalService,
-    private readonly providerKeys: ProviderKeysService,
+    private readonly resolver: ProviderResolver,
     private readonly context: ContextManagerService,
     private readonly summaries: ConversationSummaryService,
-    @Inject(PROVIDER_REGISTRY) private readonly registry: ProviderRegistry,
   ) {}
 
   private get conversations() {
@@ -70,10 +64,11 @@ export class ChatService {
   }
 
   async createConversation(userId: string, dto: CreateConversationDto): Promise<ConversationEntity> {
-    if (!this.registry.isKnownProvider(dto.providerId)) {
+    const descriptor = await this.resolver.getDescriptor(dto.providerId);
+    if (!descriptor) {
       throw new BadRequestException(`Unknown provider "${dto.providerId}"`);
     }
-    if (!this.findModel(dto.providerId, dto.model)) {
+    if (!descriptor.models.some((m) => m.id === dto.model)) {
       throw new BadRequestException(`Unknown model "${dto.model}" for ${dto.providerId}`);
     }
     return this.conversations.save(
@@ -177,17 +172,18 @@ export class ChatService {
     // A mid-chat provider/model switch updates the conversation for this turn
     // onward. Each assistant message still records the model that produced it, so
     // history and usage stay accurate across switches.
-    this.applyOverride(conversation, override);
+    await this.applyOverride(conversation, override);
 
-    const apiKey = await this.providerKeys.getDecryptedKey(conversation.providerId);
-    if (!apiKey) {
+    const provider = await this.resolver.resolveChatProvider(conversation.providerId);
+    if (!provider) {
       throw new BadRequestException(
-        `No API key configured for ${conversation.providerId}. Add one in Settings.`,
+        isCustomProviderId(conversation.providerId)
+          ? 'This custom provider is no longer available. Switch to another provider in the dropdown.'
+          : `No API key configured for ${conversation.providerId}. Add one in Settings.`,
       );
     }
-    const provider = this.registry.resolveChatProvider(conversation.providerId, apiKey);
     const contextWindow =
-      this.findModel(conversation.providerId, conversation.model)?.contextWindow ??
+      (await this.resolver.findModel(conversation.providerId, conversation.model))?.contextWindow ??
       DEFAULT_CONTEXT_WINDOW;
 
     // Retrieve grounding context for this query (RLS-scoped to the user).
@@ -252,16 +248,20 @@ export class ChatService {
   }
 
   /** Validate and apply a mid-chat provider/model switch onto the conversation. */
-  private applyOverride(conversation: ConversationEntity, override?: ModelOverride): void {
+  private async applyOverride(
+    conversation: ConversationEntity,
+    override?: ModelOverride,
+  ): Promise<void> {
     if (!override) return;
     const providerId = override.providerId ?? conversation.providerId;
     const model = override.model ?? conversation.model;
     if (providerId === conversation.providerId && model === conversation.model) return;
 
-    if (!this.registry.isKnownProvider(providerId)) {
+    const descriptor = await this.resolver.getDescriptor(providerId);
+    if (!descriptor) {
       throw new BadRequestException(`Unknown provider "${providerId}"`);
     }
-    if (!this.findModel(providerId, model)) {
+    if (!descriptor.models.some((m) => m.id === model)) {
       throw new BadRequestException(`Unknown model "${model}" for ${providerId}`);
     }
     conversation.providerId = providerId;
@@ -298,13 +298,6 @@ export class ChatService {
     return assistantMessage;
   }
 
-  private findModel(providerId: string, model: string) {
-    return this.registry
-      .listAllProviders()
-      .find((provider) => provider.id === providerId)
-      ?.models.find((m) => m.id === model);
-  }
-
   /** Fold dropped turns into the running summary using the provider's cheap model. */
   private async summarize(
     providerId: string,
@@ -312,16 +305,16 @@ export class ChatService {
     turns: HistoryTurn[],
   ): Promise<string> {
     const fallback = existingSummary ?? '';
-    const apiKey = await this.providerKeys.getDecryptedKey(providerId);
-    if (!apiKey) return fallback;
+    const provider = await this.resolver.resolveChatProvider(providerId);
+    if (!provider) return fallback;
 
+    // Built-ins have a known cheap model; custom providers reuse their last model.
     const model =
       SUMMARY_MODELS[providerId] ??
-      this.registry.listAllProviders().find((p) => p.id === providerId)?.models.at(-1)?.id;
+      (await this.resolver.getDescriptor(providerId))?.models.at(-1)?.id;
     if (!model) return fallback;
 
     const transcript = turns.map((turn) => `${turn.role.toUpperCase()}: ${turn.content}`).join('\n');
-    const provider = this.registry.resolveChatProvider(providerId, apiKey);
     const result = await provider.chat({
       model,
       messages: [

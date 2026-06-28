@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { RagModule } from '../rag/rag.module';
-import { ProviderKeysModule } from '../provider-keys/provider-keys.module';
+import { CustomProvidersModule } from '../custom-providers/custom-providers.module';
 import { ConversationEntity } from './conversation.entity';
 import { ConversationSummaryEntity } from './conversation-summary.entity';
 import { MessageEntity } from './message.entity';
@@ -14,7 +14,7 @@ import { ConversationSummaryService } from './conversation-summary.service';
   imports: [
     TypeOrmModule.forFeature([ConversationEntity, MessageEntity, ConversationSummaryEntity]),
     RagModule,
-    ProviderKeysModule,
+    CustomProvidersModule,
   ],
   controllers: [ChatController],
   providers: [ChatService, ContextManagerService, ConversationSummaryService],

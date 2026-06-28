@@ -389,6 +389,97 @@
         ]
       }
     },
+    "/custom-providers": {
+      "post": {
+        "operationId": "CustomProvidersController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCustomProviderDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomProviderDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "supabase": []
+          }
+        ],
+        "tags": [
+          "custom-providers"
+        ]
+      },
+      "get": {
+        "operationId": "CustomProvidersController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CustomProviderDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "supabase": []
+          }
+        ],
+        "tags": [
+          "custom-providers"
+        ]
+      }
+    },
+    "/custom-providers/{providerId}": {
+      "delete": {
+        "operationId": "CustomProvidersController_remove",
+        "parameters": [
+          {
+            "name": "providerId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "supabase": []
+          }
+        ],
+        "tags": [
+          "custom-providers"
+        ]
+      }
+    },
     "/providers": {
       "get": {
         "operationId": "ProvidersController_list",
@@ -886,6 +977,64 @@
           "updatedAt"
         ]
       },
+      "CustomModelDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Model id sent to the endpoint, e.g. llama3.2"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "Display label; defaults to the model id"
+          },
+          "contextWindow": {
+            "type": "number",
+            "minimum": 256,
+            "maximum": 2000000,
+            "description": "Token context window; defaults to 128000"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "CreateCustomProviderDto": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "maxLength": 60,
+            "description": "Display name for the provider"
+          },
+          "baseUrl": {
+            "type": "string",
+            "maxLength": 2048,
+            "description": "OpenAI-compatible base URL, e.g. http://localhost:11434/v1"
+          },
+          "models": {
+            "minItems": 1,
+            "maxItems": 50,
+            "description": "Models this endpoint serves",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomModelDto"
+            }
+          },
+          "apiKey": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "API key for the endpoint. Optional for keyless local servers. Stored encrypted, never returned."
+          }
+        },
+        "required": [
+          "label",
+          "baseUrl",
+          "models"
+        ]
+      },
       "ModelDto": {
         "type": "object",
         "properties": {
@@ -906,6 +1055,46 @@
           "contextWindow"
         ]
       },
+      "CustomProviderDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Public provider id (custom:<uuid>)"
+          },
+          "label": {
+            "type": "string"
+          },
+          "baseUrl": {
+            "type": "string"
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelDto"
+            }
+          },
+          "hasKey": {
+            "type": "boolean",
+            "description": "Whether an API key is stored for this endpoint"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "baseUrl",
+          "models",
+          "hasKey",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
       "ProviderDto": {
         "type": "object",
         "properties": {
@@ -917,7 +1106,15 @@
           },
           "configured": {
             "type": "boolean",
-            "description": "Whether the current user has a stored key for this provider"
+            "description": "Whether the provider is usable (a stored key, or a custom provider)"
+          },
+          "isCustom": {
+            "type": "boolean",
+            "description": "True for a user-defined custom provider"
+          },
+          "baseUrl": {
+            "type": "string",
+            "description": "Base URL, set only for custom providers"
           },
           "models": {
             "type": "array",
@@ -930,6 +1127,7 @@
           "id",
           "label",
           "configured",
+          "isCustom",
           "models"
         ]
       },

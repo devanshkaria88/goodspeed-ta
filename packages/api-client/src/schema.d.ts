@@ -134,6 +134,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/custom-providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CustomProvidersController_list"];
+        put?: never;
+        post: operations["CustomProvidersController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/custom-providers/{providerId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["CustomProvidersController_remove"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/providers": {
         parameters: {
             query?: never;
@@ -317,17 +349,50 @@ export interface components {
             createdAt: string;
             updatedAt: string;
         };
+        CustomModelDto: {
+            /** @description Model id sent to the endpoint, e.g. llama3.2 */
+            id: string;
+            /** @description Display label; defaults to the model id */
+            label?: string;
+            /** @description Token context window; defaults to 128000 */
+            contextWindow?: number;
+        };
+        CreateCustomProviderDto: {
+            /** @description Display name for the provider */
+            label: string;
+            /** @description OpenAI-compatible base URL, e.g. http://localhost:11434/v1 */
+            baseUrl: string;
+            /** @description Models this endpoint serves */
+            models: components["schemas"]["CustomModelDto"][];
+            /** @description API key for the endpoint. Optional for keyless local servers. Stored encrypted, never returned. */
+            apiKey?: string;
+        };
         ModelDto: {
             id: string;
             label: string;
             /** @description Token budget for the model */
             contextWindow: number;
         };
+        CustomProviderDto: {
+            /** @description Public provider id (custom:<uuid>) */
+            id: string;
+            label: string;
+            baseUrl: string;
+            models: components["schemas"]["ModelDto"][];
+            /** @description Whether an API key is stored for this endpoint */
+            hasKey: boolean;
+            createdAt: string;
+            updatedAt: string;
+        };
         ProviderDto: {
             id: string;
             label: string;
-            /** @description Whether the current user has a stored key for this provider */
+            /** @description Whether the provider is usable (a stored key, or a custom provider) */
             configured: boolean;
+            /** @description True for a user-defined custom provider */
+            isCustom: boolean;
+            /** @description Base URL, set only for custom providers */
+            baseUrl?: string;
             models: components["schemas"]["ModelDto"][];
         };
         CreateConversationDto: {
@@ -650,6 +715,67 @@ export interface operations {
         };
     };
     ProviderKeysController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CustomProvidersController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomProviderDto"][];
+                };
+            };
+        };
+    };
+    CustomProvidersController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCustomProviderDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomProviderDto"];
+                };
+            };
+        };
+    };
+    CustomProvidersController_remove: {
         parameters: {
             query?: never;
             header?: never;

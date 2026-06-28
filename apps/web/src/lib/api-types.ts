@@ -10,6 +10,9 @@ export type ModelDto = components['schemas']['ModelDto'];
 export type ProviderKeyDto = components['schemas']['ProviderKeyDto'];
 export type ProviderId = components['schemas']['CreateProviderKeyDto']['providerId'];
 
+export type CustomProviderDto = components['schemas']['CustomProviderDto'];
+export type CreateCustomProviderDto = components['schemas']['CreateCustomProviderDto'];
+
 export type ConversationDto = components['schemas']['ConversationDto'];
 export type ConversationDetailDto = components['schemas']['ConversationDetailDto'];
 export type MessageDto = components['schemas']['MessageDto'];
