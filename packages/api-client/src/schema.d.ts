@@ -54,6 +54,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/documents/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DocumentsController_upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/documents/{id}": {
         parameters: {
             query?: never;
@@ -68,6 +84,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["DocumentsController_update"];
+        trace?: never;
+    };
+    "/chunks/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ChunksController_resolve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/provider-keys": {
@@ -183,6 +215,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["UsageController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -246,6 +294,17 @@ export interface components {
              *     ]
              */
             tags?: string[];
+        };
+        ResolveChunksDto: {
+            /** @description Chunk ids to resolve */
+            ids: string[];
+        };
+        SourceDto: {
+            id: string;
+            documentId: string;
+            documentTitle: string;
+            /** @description A short excerpt of the cited chunk */
+            snippet: string;
         };
         CreateProviderKeyDto: {
             /**
@@ -323,6 +382,26 @@ export interface components {
         SendMessageResponseDto: {
             userMessage: components["schemas"]["MessageDto"];
             assistantMessage: components["schemas"]["MessageDto"];
+        };
+        UsageTotalsDto: {
+            conversations: number;
+            /** @description Assistant replies generated */
+            messages: number;
+            promptTokens: number;
+            completionTokens: number;
+            totalTokens: number;
+        };
+        ModelUsageDto: {
+            model: string;
+            messages: number;
+            promptTokens: number;
+            completionTokens: number;
+            totalTokens: number;
+        };
+        UsageDto: {
+            totals: components["schemas"]["UsageTotalsDto"];
+            /** @description Token usage broken down by model */
+            byModel: components["schemas"]["ModelUsageDto"][];
         };
     };
     responses: never;
@@ -413,6 +492,32 @@ export interface operations {
             };
         };
     };
+    DocumentsController_upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file?: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentDto"];
+                };
+            };
+        };
+    };
     DocumentsController_findOne: {
         parameters: {
             query?: never;
@@ -474,6 +579,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DocumentDto"];
+                };
+            };
+        };
+    };
+    ChunksController_resolve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolveChunksDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceDto"][];
                 };
             };
         };
@@ -685,6 +813,25 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    UsageController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageDto"];
+                };
             };
         };
     };

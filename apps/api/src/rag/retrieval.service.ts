@@ -12,7 +12,15 @@ export interface RetrievedChunk {
   similarity: number;
 }
 
+export interface ResolvedSource {
+  id: string;
+  documentId: string;
+  documentTitle: string;
+  snippet: string;
+}
+
 const DEFAULT_LIMIT = 6;
+const SNIPPET_LENGTH = 300;
 
 /**
  * Vector search over the caller's chunks. RLS restricts the scan to the user's
@@ -50,5 +58,44 @@ export class RetrievalService {
       content: row.content,
       similarity: Number(row.similarity),
     }));
+  }
+
+  /**
+   * Resolve a message's citation chunk ids to readable sources (document title +
+   * excerpt), preserving the input order so [n] markers line up. RLS-scoped, so a
+   * chunk from another user simply resolves to nothing.
+   */
+  async resolveSources(ids: string[]): Promise<ResolvedSource[]> {
+    if (ids.length === 0) return [];
+
+    const rows: Array<{
+      id: string;
+      documentId: string;
+      documentTitle: string;
+      content: string;
+    }> = await this.tx.manager.query(
+      `SELECT c.id,
+              c.document_id AS "documentId",
+              d.title AS "documentTitle",
+              c.content
+       FROM document_chunks c
+       JOIN documents d ON d.id = c.document_id
+       WHERE c.id = ANY($1::uuid[])`,
+      [ids],
+    );
+
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    return ids
+      .map((id) => byId.get(id))
+      .filter((row): row is (typeof rows)[number] => Boolean(row))
+      .map((row) => ({
+        id: row.id,
+        documentId: row.documentId,
+        documentTitle: row.documentTitle,
+        snippet:
+          row.content.length > SNIPPET_LENGTH
+            ? `${row.content.slice(0, SNIPPET_LENGTH).trimEnd()}...`
+            : row.content,
+      }));
   }
 }

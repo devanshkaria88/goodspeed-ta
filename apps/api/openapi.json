@@ -113,6 +113,48 @@
         ]
       }
     },
+    "/documents/upload": {
+      "post": {
+        "operationId": "DocumentsController_upload",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "supabase": []
+          }
+        ],
+        "tags": [
+          "documents"
+        ]
+      }
+    },
     "/documents/{id}": {
       "get": {
         "operationId": "DocumentsController_findOne",
@@ -214,6 +256,45 @@
         ],
         "tags": [
           "documents"
+        ]
+      }
+    },
+    "/chunks/resolve": {
+      "post": {
+        "operationId": "ChunksController_resolve",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveChunksDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SourceDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "supabase": []
+          }
+        ],
+        "tags": [
+          "chunks"
         ]
       }
     },
@@ -544,6 +625,32 @@
           "chat"
         ]
       }
+    },
+    "/usage": {
+      "get": {
+        "operationId": "UsageController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "supabase": []
+          }
+        ],
+        "tags": [
+          "usage"
+        ]
+      }
     }
   },
   "info": {
@@ -701,6 +808,47 @@
             }
           }
         }
+      },
+      "ResolveChunksDto": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "maxItems": 50,
+            "description": "Chunk ids to resolve",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "required": [
+          "ids"
+        ]
+      },
+      "SourceDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "documentId": {
+            "type": "string"
+          },
+          "documentTitle": {
+            "type": "string"
+          },
+          "snippet": {
+            "type": "string",
+            "description": "A short excerpt of the cited chunk"
+          }
+        },
+        "required": [
+          "id",
+          "documentId",
+          "documentTitle",
+          "snippet"
+        ]
       },
       "CreateProviderKeyDto": {
         "type": "object",
@@ -978,6 +1126,80 @@
         "required": [
           "userMessage",
           "assistantMessage"
+        ]
+      },
+      "UsageTotalsDto": {
+        "type": "object",
+        "properties": {
+          "conversations": {
+            "type": "number"
+          },
+          "messages": {
+            "type": "number",
+            "description": "Assistant replies generated"
+          },
+          "promptTokens": {
+            "type": "number"
+          },
+          "completionTokens": {
+            "type": "number"
+          },
+          "totalTokens": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "conversations",
+          "messages",
+          "promptTokens",
+          "completionTokens",
+          "totalTokens"
+        ]
+      },
+      "ModelUsageDto": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "messages": {
+            "type": "number"
+          },
+          "promptTokens": {
+            "type": "number"
+          },
+          "completionTokens": {
+            "type": "number"
+          },
+          "totalTokens": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "model",
+          "messages",
+          "promptTokens",
+          "completionTokens",
+          "totalTokens"
+        ]
+      },
+      "UsageDto": {
+        "type": "object",
+        "properties": {
+          "totals": {
+            "$ref": "#/components/schemas/UsageTotalsDto"
+          },
+          "byModel": {
+            "description": "Token usage broken down by model",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelUsageDto"
+            }
+          }
+        },
+        "required": [
+          "totals",
+          "byModel"
         ]
       }
     }

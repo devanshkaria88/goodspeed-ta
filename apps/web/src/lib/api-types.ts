@@ -14,3 +14,7 @@ export type ConversationDto = components['schemas']['ConversationDto'];
 export type ConversationDetailDto = components['schemas']['ConversationDetailDto'];
 export type MessageDto = components['schemas']['MessageDto'];
 export type TokenUsageDto = components['schemas']['TokenUsageDto'];
+
+export type SourceDto = components['schemas']['SourceDto'];
+export type UsageDto = components['schemas']['UsageDto'];
+export type ModelUsageDto = components['schemas']['ModelUsageDto'];

@@ -2,12 +2,19 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { MessageSquarePlus, SendHorizonal, Trash2, FileText } from 'lucide-react';
+import { ChevronDown, FileText, MessageSquarePlus, SendHorizonal, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
 import { streamMessage } from '@/lib/chat-stream';
 import { cn } from '@/lib/cn';
-import type { ConversationDto, MessageDto, ProviderDto, ProviderId } from '@/lib/api-types';
+import type {
+  ConversationDto,
+  MessageDto,
+  ProviderDto,
+  ProviderId,
+  SourceDto,
+} from '@/lib/api-types';
+import { Markdown } from '@/components/chat/markdown';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
@@ -283,29 +290,77 @@ function MessageBubble({ message }: { message: MessageDto }) {
       <div className={cn('max-w-[85%] space-y-1.5', isUser && 'items-end')}>
         <div
           className={cn(
-            'whitespace-pre-wrap rounded-2xl px-4 py-2.5 text-sm leading-relaxed',
+            'rounded-2xl px-4 py-2.5 text-sm leading-relaxed',
             isUser
-              ? 'rounded-br-sm bg-primary text-primary-foreground'
+              ? 'whitespace-pre-wrap rounded-br-sm bg-primary text-primary-foreground'
               : 'rounded-bl-sm bg-muted text-foreground',
           )}
         >
-          {isStreaming ? <TypingDots /> : message.content}
+          {isUser ? (
+            message.content
+          ) : isStreaming ? (
+            <TypingDots />
+          ) : (
+            <Markdown>{message.content}</Markdown>
+          )}
         </div>
         {!isUser && (message.retrievedChunkIds.length > 0 || message.usage.totalTokens > 0) && (
-          <div className="flex items-center gap-3 px-1 text-xs text-muted-foreground">
-            {message.retrievedChunkIds.length > 0 && (
-              <span className="inline-flex items-center gap-1">
-                <FileText className="h-3 w-3" aria-hidden />
-                {message.retrievedChunkIds.length} source
-                {message.retrievedChunkIds.length === 1 ? '' : 's'}
-              </span>
-            )}
-            {message.usage.totalTokens > 0 && (
-              <span>{message.usage.totalTokens.toLocaleString()} tokens</span>
-            )}
+          <div className="space-y-1.5 px-1">
+            <div className="flex items-center gap-3 text-xs text-muted-foreground">
+              {message.retrievedChunkIds.length > 0 && <MessageSources ids={message.retrievedChunkIds} />}
+              {message.usage.totalTokens > 0 && (
+                <span>{message.usage.totalTokens.toLocaleString()} tokens</span>
+              )}
+            </div>
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+function MessageSources({ ids }: { ids: string[] }) {
+  const [open, setOpen] = useState(false);
+  const [sources, setSources] = useState<SourceDto[] | null>(null);
+
+  const toggle = async () => {
+    if (!open && !sources) {
+      const { data } = await api.POST('/chunks/resolve', { body: { ids } });
+      setSources(data ?? []);
+    }
+    setOpen((value) => !value);
+  };
+
+  return (
+    <div>
+      <button
+        onClick={toggle}
+        className="inline-flex cursor-pointer items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+      >
+        <FileText className="h-3 w-3" aria-hidden />
+        {ids.length} source{ids.length === 1 ? '' : 's'}
+        <ChevronDown
+          className={cn('h-3 w-3 transition-transform', open && 'rotate-180')}
+          aria-hidden
+        />
+      </button>
+      {open && sources && sources.length > 0 && (
+        <ul className="mt-1.5 space-y-1.5">
+          {sources.map((source, index) => (
+            <li key={source.id}>
+              <Link
+                href={`/documents/${source.documentId}`}
+                className="block rounded-md border border-border bg-card p-2 transition-colors hover:bg-muted"
+              >
+                <span className="text-xs font-medium text-foreground">
+                  [{index + 1}] {source.documentTitle}
+                </span>
+                <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{source.snippet}</p>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

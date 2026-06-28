@@ -1,9 +1,11 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { FileText, Plus } from 'lucide-react';
+import { FileText, Plus, Upload } from 'lucide-react';
+import { toast } from 'sonner';
 import { api } from '@/lib/api';
+import { uploadDocument } from '@/lib/upload';
 import type { DocumentDto } from '@/lib/api-types';
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
@@ -17,12 +19,18 @@ export default function DocumentsPage() {
   const [documents, setDocuments] = useState<DocumentDto[] | null>(null);
   const [failed, setFailed] = useState(false);
 
-  useEffect(() => {
-    api.GET('/documents').then(({ data, error }) => {
-      if (error || !data) setFailed(true);
-      else setDocuments(data);
-    });
+  const load = useCallback(async () => {
+    const { data, error } = await api.GET('/documents');
+    if (error || !data) setFailed(true);
+    else {
+      setFailed(false);
+      setDocuments(data);
+    }
   }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
 
   return (
     <div className="flex h-screen flex-col">
@@ -30,12 +38,15 @@ export default function DocumentsPage() {
         title="Documents"
         description="Your knowledge base. Each document is chunked and embedded for retrieval."
         action={
-          <Button asChild>
-            <Link href="/documents/new">
-              <Plus className="h-4 w-4" aria-hidden />
-              New document
-            </Link>
-          </Button>
+          <div className="flex items-center gap-2">
+            <UploadButton onUploaded={load} />
+            <Button asChild>
+              <Link href="/documents/new">
+                <Plus className="h-4 w-4" aria-hidden />
+                New document
+              </Link>
+            </Button>
+          </div>
         }
       />
 
@@ -45,7 +56,7 @@ export default function DocumentsPage() {
         ) : documents === null ? (
           <FullPageSpinner />
         ) : documents.length === 0 ? (
-          <EmptyState />
+          <EmptyState onUploaded={load} />
         ) : (
           <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {documents.map((doc) => (
@@ -77,7 +88,44 @@ export default function DocumentsPage() {
   );
 }
 
-function EmptyState() {
+function UploadButton({ onUploaded }: { onUploaded: () => void }) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+
+  const onChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setUploading(true);
+    try {
+      const doc = await uploadDocument(file);
+      toast.success(`Uploaded and indexed "${doc.title}"`);
+      onUploaded();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Upload failed');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  return (
+    <>
+      <input
+        ref={inputRef}
+        type="file"
+        accept=".pdf,.txt,.md,application/pdf,text/plain"
+        className="hidden"
+        onChange={onChange}
+      />
+      <Button variant="outline" loading={uploading} onClick={() => inputRef.current?.click()}>
+        <Upload className="h-4 w-4" aria-hidden />
+        Upload
+      </Button>
+    </>
+  );
+}
+
+function EmptyState({ onUploaded }: { onUploaded: () => void }) {
   return (
     <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-border py-20 text-center">
       <span className="flex h-12 w-12 items-center justify-center rounded-full bg-muted">
@@ -85,14 +133,18 @@ function EmptyState() {
       </span>
       <h3 className="mt-4 font-medium">No documents yet</h3>
       <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-        Create your first document to start building a knowledge base you can ask questions about.
+        Create a document or upload a PDF/TXT to start building a knowledge base you can ask
+        questions about.
       </p>
-      <Button asChild className="mt-5">
-        <Link href="/documents/new">
-          <Plus className="h-4 w-4" aria-hidden />
-          New document
-        </Link>
-      </Button>
+      <div className="mt-5 flex items-center gap-2">
+        <UploadButton onUploaded={onUploaded} />
+        <Button asChild>
+          <Link href="/documents/new">
+            <Plus className="h-4 w-4" aria-hidden />
+            New document
+          </Link>
+        </Button>
+      </div>
     </div>
   );
 }

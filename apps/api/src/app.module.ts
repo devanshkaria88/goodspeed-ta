@@ -9,6 +9,7 @@ import { DocumentsModule } from './documents/documents.module';
 import { HealthModule } from './health/health.module';
 import { ProviderKeysModule } from './provider-keys/provider-keys.module';
 import { ProvidersModule } from './providers/providers.module';
+import { UsageModule } from './usage/usage.module';
 
 @Module({
   imports: [
@@ -27,6 +28,7 @@ import { ProvidersModule } from './providers/providers.module';
     ProviderKeysModule,
     ProvidersModule,
     ChatModule,
+    UsageModule,
   ],
 })
 export class AppModule {}

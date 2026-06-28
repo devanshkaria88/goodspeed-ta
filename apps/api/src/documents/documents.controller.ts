@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -8,9 +9,14 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiBearerAuth,
+  ApiBody,
+  ApiConsumes,
   ApiCreatedResponse,
   ApiNoContentResponse,
   ApiOkResponse,
@@ -22,6 +28,9 @@ import { DocumentsService } from './documents.service';
 import { CreateDocumentDto } from './dto/create-document.dto';
 import { DocumentDto, toDocumentDto } from './dto/document.dto';
 import { UpdateDocumentDto } from './dto/update-document.dto';
+import { extractDocumentText, titleFromFilename, type UploadedFileLike } from './text-extraction';
+
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 
 @ApiTags('documents')
 @ApiBearerAuth('supabase')
@@ -36,6 +45,32 @@ export class DocumentsController {
     @Body() dto: CreateDocumentDto,
   ): Promise<DocumentDto> {
     return toDocumentDto(await this.documents.create(user.id, dto));
+  }
+
+  @Post('upload')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_UPLOAD_BYTES } }))
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: { type: 'object', properties: { file: { type: 'string', format: 'binary' } } },
+  })
+  @ApiCreatedResponse({ type: DocumentDto })
+  async upload(
+    @CurrentUser() user: AuthUser,
+    @UploadedFile() file: UploadedFileLike,
+  ): Promise<DocumentDto> {
+    if (!file) throw new BadRequestException('No file uploaded');
+
+    const content = (await extractDocumentText(file)).trim();
+    if (!content) {
+      throw new BadRequestException('Could not extract any text from that file');
+    }
+
+    const document = await this.documents.create(user.id, {
+      title: titleFromFilename(file.originalname),
+      content,
+      tags: ['upload'],
+    });
+    return toDocumentDto(document);
   }
 
   @Get()
