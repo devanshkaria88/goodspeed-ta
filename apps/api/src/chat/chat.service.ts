@@ -1,17 +1,28 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import type { ProviderRegistry } from '@goodspeed/ai';
+import { estimateTokens, type ProviderRegistry } from '@goodspeed/ai';
 import { TransactionContextService } from '../database/transaction-context.service';
 import { PROVIDER_REGISTRY } from '../ai/ai.module';
 import { RetrievalService } from '../rag/retrieval.service';
 import { ProviderKeysService } from '../provider-keys/provider-keys.service';
 import { ConversationEntity } from './conversation.entity';
 import { MessageEntity } from './message.entity';
-import { ContextManagerService } from './context-manager.service';
+import { ContextManagerService, type HistoryTurn } from './context-manager.service';
+import { ConversationSummaryService } from './conversation-summary.service';
 import type { CreateConversationDto } from './dto/create-conversation.dto';
 
 const RETRIEVAL_LIMIT = 6;
 const DEFAULT_CONTEXT_WINDOW = 128_000;
 const CHAT_TEMPERATURE = 0.3;
+
+// Compact into a summary once at least this many old turns fall out of the window.
+const COMPACT_MIN_TURNS = 2;
+const SUMMARY_MAX_TOKENS = 512;
+// The cheap model each provider uses to maintain the running summary.
+const SUMMARY_MODELS: Record<string, string> = {
+  anthropic: 'claude-haiku-4-5',
+  openai: 'gpt-4o',
+  gemini: 'gemini-2.5-flash',
+};
 
 /**
  * Orchestrates a chat turn: retrieve grounding chunks, assemble a budgeted
@@ -25,6 +36,7 @@ export class ChatService {
     private readonly retrieval: RetrievalService,
     private readonly providerKeys: ProviderKeysService,
     private readonly context: ContextManagerService,
+    private readonly summaries: ConversationSummaryService,
     @Inject(PROVIDER_REGISTRY) private readonly registry: ProviderRegistry,
   ) {}
 
@@ -102,18 +114,49 @@ export class ChatService {
       where: { conversationId },
       order: { createdAt: 'ASC' },
     });
+    const turns: HistoryTurn[] = history.map((m) => ({ role: m.role, content: m.content }));
 
-    const { messages } = this.context.build({
+    // Reuse any stored summary; only the turns after it are "recent".
+    const summaryRow = await this.summaries.get(conversationId);
+    let summary = summaryRow?.summary ?? null;
+    let coveredCount = Math.min(summaryRow?.coveredMessageCount ?? 0, turns.length);
+    const recent = turns.slice(coveredCount);
+
+    let systemContent = this.context.buildSystem(retrieved, summary);
+    const selection = this.context.selectTurns(
+      recent,
+      systemContent,
       provider,
-      model: conversation.model,
+      conversation.model,
       contextWindow,
-      retrieved,
-      history: history.map((m) => ({ role: m.role, content: m.content })),
-    });
+    );
+    let kept = selection.kept;
+
+    // Compaction branch: enough old turns fell out of the window, so fold them
+    // into the running summary (via a cheap model) and reuse it next turn.
+    if (selection.dropped.length >= COMPACT_MIN_TURNS) {
+      summary = await this.summarize(conversation.providerId, summary, selection.dropped);
+      coveredCount += selection.dropped.length;
+      await this.summaries.upsert(
+        conversationId,
+        userId,
+        summary,
+        coveredCount,
+        estimateTokens(summary),
+      );
+      systemContent = this.context.buildSystem(retrieved, summary);
+      kept = this.context.selectTurns(
+        kept,
+        systemContent,
+        provider,
+        conversation.model,
+        contextWindow,
+      ).kept;
+    }
 
     const result = await provider.chat({
       model: conversation.model,
-      messages,
+      messages: this.context.toMessages(systemContent, kept),
       temperature: CHAT_TEMPERATURE,
     });
 
@@ -143,6 +186,43 @@ export class ChatService {
       .listAllProviders()
       .find((provider) => provider.id === providerId)
       ?.models.find((m) => m.id === model);
+  }
+
+  /** Fold dropped turns into the running summary using the provider's cheap model. */
+  private async summarize(
+    providerId: string,
+    existingSummary: string | null,
+    turns: HistoryTurn[],
+  ): Promise<string> {
+    const fallback = existingSummary ?? '';
+    const apiKey = await this.providerKeys.getDecryptedKey(providerId);
+    if (!apiKey) return fallback;
+
+    const model =
+      SUMMARY_MODELS[providerId] ??
+      this.registry.listAllProviders().find((p) => p.id === providerId)?.models.at(-1)?.id;
+    if (!model) return fallback;
+
+    const transcript = turns.map((turn) => `${turn.role.toUpperCase()}: ${turn.content}`).join('\n');
+    const provider = this.registry.resolveChatProvider(providerId, apiKey);
+    const result = await provider.chat({
+      model,
+      messages: [
+        {
+          role: 'system',
+          content:
+            'You maintain a concise running summary of a conversation. Preserve facts, decisions, names, numbers, and open questions. Output only the updated summary, with no preamble.',
+        },
+        {
+          role: 'user',
+          content: `Existing summary:\n${existingSummary?.trim() || '(none yet)'}\n\nNew turns to fold in:\n${transcript}\n\nReturn the updated summary.`,
+        },
+      ],
+      temperature: 0.2,
+      maxTokens: SUMMARY_MAX_TOKENS,
+    });
+
+    return result.content.trim() || fallback;
   }
 }
 
