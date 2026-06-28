@@ -25,7 +25,12 @@ export interface ModelInfo {
 /**
  * Embeddings are pinned to one model/provider on purpose: pgvector columns are
  * fixed-dimension, and mixing dimensions across a corpus breaks similarity search.
+ *
+ * The brief pinned text-embedding-004 at 768 dims. That model has since been
+ * retired on the Gemini platform, so we pin the current model (gemini-embedding-001)
+ * and hold the dimension at 768 via outputDimensionality. The locked decision was
+ * really about a single model and a fixed 768-dim column; both still hold.
  */
 export const EMBEDDING_PROVIDER_ID = 'gemini' as const;
-export const EMBEDDING_MODEL = 'text-embedding-004' as const;
+export const EMBEDDING_MODEL = 'gemini-embedding-001' as const;
 export const EMBEDDING_DIMENSIONS = 768 as const;

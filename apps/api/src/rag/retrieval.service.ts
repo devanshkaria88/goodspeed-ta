@@ -1,0 +1,54 @@
+import { Inject, Injectable } from '@nestjs/common';
+import type { EmbeddingProvider } from '@goodspeed/ai';
+import { TransactionContextService } from '../database/transaction-context.service';
+import { EMBEDDING_PROVIDER } from '../ai/ai.module';
+import { toVectorLiteral } from './vector.util';
+
+export interface RetrievedChunk {
+  id: string;
+  documentId: string;
+  content: string;
+  /** Cosine similarity in [0, 1]; higher is closer. */
+  similarity: number;
+}
+
+const DEFAULT_LIMIT = 6;
+
+/**
+ * Vector search over the caller's chunks. RLS restricts the scan to the user's
+ * rows, so retrieval can never surface another user's content.
+ */
+@Injectable()
+export class RetrievalService {
+  constructor(
+    private readonly tx: TransactionContextService,
+    @Inject(EMBEDDING_PROVIDER) private readonly embeddings: EmbeddingProvider,
+  ) {}
+
+  async search(query: string, limit: number = DEFAULT_LIMIT): Promise<RetrievedChunk[]> {
+    const trimmed = query.trim();
+    if (!trimmed) return [];
+
+    const [queryVector] = await this.embeddings.embed([trimmed]);
+    const literal = toVectorLiteral(queryVector);
+
+    const rows: Array<{ id: string; documentId: string; content: string; similarity: string }> =
+      await this.tx.manager.query(
+        `SELECT id,
+                document_id AS "documentId",
+                content,
+                1 - (embedding <=> $1::vector) AS similarity
+         FROM document_chunks
+         ORDER BY embedding <=> $1::vector
+         LIMIT $2`,
+        [literal, limit],
+      );
+
+    return rows.map((row) => ({
+      id: row.id,
+      documentId: row.documentId,
+      content: row.content,
+      similarity: Number(row.similarity),
+    }));
+  }
+}

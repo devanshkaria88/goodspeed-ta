@@ -16,9 +16,12 @@
     "dev": "tsc -p tsconfig.json --watch",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint src",
+    "test": "node --import tsx --test \"src/**/*.test.ts\"",
     "clean": "rm -rf dist"
   },
   "dependencies": {
-    "@goodspeed/types": "workspace:*"
+    "@goodspeed/types": "workspace:*",
+    "@google/genai": "^2.10.0",
+    "gpt-tokenizer": "^3.4.0"
   }
 }
