@@ -1,5 +1,10 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { estimateTokens, type ProviderRegistry } from '@goodspeed/ai';
+import {
+  estimateTokens,
+  type LLMProvider,
+  type ProviderRegistry,
+  type TokenUsage,
+} from '@goodspeed/ai';
 import { TransactionContextService } from '../database/transaction-context.service';
 import { PROVIDER_REGISTRY } from '../ai/ai.module';
 import { RetrievalService } from '../rag/retrieval.service';
@@ -23,6 +28,15 @@ const SUMMARY_MODELS: Record<string, string> = {
   openai: 'gpt-4o',
   gemini: 'gemini-2.5-flash',
 };
+
+interface PreparedTurn {
+  provider: LLMProvider;
+  systemContent: string;
+  kept: HistoryTurn[];
+  retrievedChunkIds: string[];
+  userMessage: MessageEntity;
+  isFirstExchange: boolean;
+}
 
 /**
  * Orchestrates a chat turn: retrieve grounding chunks, assemble a budgeted
@@ -91,7 +105,65 @@ export class ChatService {
     content: string,
   ): Promise<{ userMessage: MessageEntity; assistantMessage: MessageEntity }> {
     const conversation = await this.getConversation(conversationId);
+    const prepared = await this.prepareTurn(conversation, userId, content);
 
+    const result = await prepared.provider.chat({
+      model: conversation.model,
+      messages: this.context.toMessages(prepared.systemContent, prepared.kept),
+      temperature: CHAT_TEMPERATURE,
+    });
+
+    const assistantMessage = await this.persistAssistant(conversation, userId, content, prepared, {
+      content: result.content,
+      usage: result.usage,
+    });
+    return { userMessage: prepared.userMessage, assistantMessage };
+  }
+
+  /**
+   * Same turn, streamed. onDelta fires for each token as it arrives; the full
+   * assistant message is persisted with usage and citations once the stream ends.
+   */
+  async streamMessage(
+    userId: string,
+    conversationId: string,
+    content: string,
+    onDelta: (delta: string) => void,
+  ): Promise<{ userMessage: MessageEntity; assistantMessage: MessageEntity }> {
+    const conversation = await this.getConversation(conversationId);
+    const prepared = await this.prepareTurn(conversation, userId, content);
+
+    let text = '';
+    let usage: TokenUsage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 };
+    for await (const chunk of prepared.provider.chatStream({
+      model: conversation.model,
+      messages: this.context.toMessages(prepared.systemContent, prepared.kept),
+      temperature: CHAT_TEMPERATURE,
+    })) {
+      if (chunk.delta) {
+        text += chunk.delta;
+        onDelta(chunk.delta);
+      }
+      if (chunk.usage) usage = chunk.usage;
+    }
+
+    const assistantMessage = await this.persistAssistant(conversation, userId, content, prepared, {
+      content: text,
+      usage,
+    });
+    return { userMessage: prepared.userMessage, assistantMessage };
+  }
+
+  /**
+   * Shared turn preparation: resolve the provider, retrieve grounding, persist the
+   * user turn, and assemble a budgeted prompt (with summary compaction). Used by
+   * both the streaming and non-streaming paths.
+   */
+  private async prepareTurn(
+    conversation: ConversationEntity,
+    userId: string,
+    content: string,
+  ): Promise<PreparedTurn> {
     const apiKey = await this.providerKeys.getDecryptedKey(conversation.providerId);
     if (!apiKey) {
       throw new BadRequestException(
@@ -108,16 +180,16 @@ export class ChatService {
 
     // Persist the user turn, then assemble the prompt from full history.
     const userMessage = await this.messages.save(
-      this.messages.create({ conversationId, userId, role: 'user', content }),
+      this.messages.create({ conversationId: conversation.id, userId, role: 'user', content }),
     );
     const history = await this.messages.find({
-      where: { conversationId },
+      where: { conversationId: conversation.id },
       order: { createdAt: 'ASC' },
     });
     const turns: HistoryTurn[] = history.map((m) => ({ role: m.role, content: m.content }));
 
     // Reuse any stored summary; only the turns after it are "recent".
-    const summaryRow = await this.summaries.get(conversationId);
+    const summaryRow = await this.summaries.get(conversation.id);
     let summary = summaryRow?.summary ?? null;
     let coveredCount = Math.min(summaryRow?.coveredMessageCount ?? 0, turns.length);
     const recent = turns.slice(coveredCount);
@@ -138,7 +210,7 @@ export class ChatService {
       summary = await this.summarize(conversation.providerId, summary, selection.dropped);
       coveredCount += selection.dropped.length;
       await this.summaries.upsert(
-        conversationId,
+        conversation.id,
         userId,
         summary,
         coveredCount,
@@ -154,19 +226,30 @@ export class ChatService {
       ).kept;
     }
 
-    const result = await provider.chat({
-      model: conversation.model,
-      messages: this.context.toMessages(systemContent, kept),
-      temperature: CHAT_TEMPERATURE,
-    });
+    return {
+      provider,
+      systemContent,
+      kept,
+      retrievedChunkIds: retrieved.map((chunk) => chunk.id),
+      userMessage,
+      isFirstExchange: history.length === 1,
+    };
+  }
 
+  private async persistAssistant(
+    conversation: ConversationEntity,
+    userId: string,
+    content: string,
+    prepared: PreparedTurn,
+    result: { content: string; usage: TokenUsage },
+  ): Promise<MessageEntity> {
     const assistantMessage = await this.messages.save(
       this.messages.create({
-        conversationId,
+        conversationId: conversation.id,
         userId,
         role: 'assistant',
         content: result.content,
-        retrievedChunkIds: retrieved.map((chunk) => chunk.id),
+        retrievedChunkIds: prepared.retrievedChunkIds,
         promptTokens: result.usage.promptTokens,
         completionTokens: result.usage.completionTokens,
         totalTokens: result.usage.totalTokens,
@@ -175,10 +258,10 @@ export class ChatService {
     );
 
     // First exchange names the thread; every send bumps updatedAt.
-    if (history.length === 1) conversation.title = deriveTitle(content);
+    if (prepared.isFirstExchange) conversation.title = deriveTitle(content);
     await this.conversations.save(conversation);
 
-    return { userMessage, assistantMessage };
+    return assistantMessage;
   }
 
   private findModel(providerId: string, model: string) {

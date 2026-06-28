@@ -7,14 +7,18 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Res,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiCreatedResponse,
   ApiNoContentResponse,
   ApiOkResponse,
+  ApiOperation,
+  ApiProduces,
   ApiTags,
 } from '@nestjs/swagger';
+import type { Response } from 'express';
 import type { AuthUser } from '../auth/auth-user.interface';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { ChatService } from './chat.service';
@@ -77,4 +81,48 @@ export class ChatController {
       assistantMessage: toMessageDto(assistantMessage),
     };
   }
+
+  @Post(':id/messages/stream')
+  @ApiOperation({
+    summary: 'Send a message and stream the assistant reply as Server-Sent Events',
+  })
+  @ApiProduces('text/event-stream')
+  async streamMessage(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: SendMessageDto,
+    @Res() res: Response,
+  ): Promise<void> {
+    res.set({
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+      // Disable proxy buffering so tokens flush immediately.
+      'X-Accel-Buffering': 'no',
+    });
+    res.flushHeaders();
+
+    try {
+      const { userMessage, assistantMessage } = await this.chat.streamMessage(
+        user.id,
+        id,
+        dto.content,
+        (delta) => writeEvent(res, 'delta', { delta }),
+      );
+      writeEvent(res, 'done', {
+        userMessage: toMessageDto(userMessage),
+        assistantMessage: toMessageDto(assistantMessage),
+      });
+    } catch (error) {
+      writeEvent(res, 'error', {
+        message: error instanceof Error ? error.message : 'Streaming failed',
+      });
+    } finally {
+      res.end();
+    }
+  }
+}
+
+function writeEvent(res: Response, event: string, data: unknown): void {
+  res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 }

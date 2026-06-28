@@ -505,6 +505,45 @@
           "chat"
         ]
       }
+    },
+    "/conversations/{id}/messages/stream": {
+      "post": {
+        "operationId": "ChatController_streamMessage",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendMessageDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "supabase": []
+          }
+        ],
+        "summary": "Send a message and stream the assistant reply as Server-Sent Events",
+        "tags": [
+          "chat"
+        ]
+      }
     }
   },
   "info": {

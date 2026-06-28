@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { MessageSquarePlus, SendHorizonal, Trash2, FileText } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
+import { streamMessage } from '@/lib/chat-stream';
 import { cn } from '@/lib/cn';
 import type { ConversationDto, MessageDto, ProviderDto, ProviderId } from '@/lib/api-types';
 import { Button } from '@/components/ui/button';
@@ -100,8 +101,11 @@ export function ChatView() {
       setConversations((prev) => [data, ...prev]);
     }
 
-    const optimistic: MessageDto = {
-      id: `pending-${Date.now()}`,
+    const stamp = Date.now();
+    const userTempId = `pending-user-${stamp}`;
+    const streamId = `streaming-${stamp}`;
+    const optimisticUser: MessageDto = {
+      id: userTempId,
       conversationId,
       role: 'user',
       content,
@@ -110,27 +114,30 @@ export function ChatView() {
       model: null,
       createdAt: new Date().toISOString(),
     };
-    setMessages((prev) => [...prev, optimistic]);
+    const placeholder: MessageDto = { ...optimisticUser, id: streamId, role: 'assistant', content: '' };
+    setMessages((prev) => [...prev, optimisticUser, placeholder]);
 
-    const { data, error } = await api.POST('/conversations/{id}/messages', {
-      params: { path: { id: conversationId } },
-      body: { content },
+    await streamMessage(conversationId, content, {
+      onDelta: (delta) =>
+        setMessages((prev) =>
+          prev.map((m) => (m.id === streamId ? { ...m, content: m.content + delta } : m)),
+        ),
+      onDone: ({ userMessage, assistantMessage }) => {
+        setMessages((prev) => [
+          ...prev.filter((m) => m.id !== userTempId && m.id !== streamId),
+          userMessage,
+          assistantMessage,
+        ]);
+        setSending(false);
+        void loadConversations();
+      },
+      onError: (message) => {
+        setMessages((prev) => prev.filter((m) => m.id !== userTempId && m.id !== streamId));
+        setInput(content);
+        setSending(false);
+        toast.error(message);
+      },
     });
-    setSending(false);
-
-    if (error || !data) {
-      toast.error('The assistant could not respond. Check your provider key.');
-      setMessages((prev) => prev.filter((m) => m.id !== optimistic.id));
-      setInput(content);
-      return;
-    }
-
-    setMessages((prev) => [
-      ...prev.filter((m) => m.id !== optimistic.id),
-      data.userMessage,
-      data.assistantMessage,
-    ]);
-    void loadConversations();
   };
 
   if (!ready) {
@@ -216,7 +223,6 @@ export function ChatView() {
               {messages.map((message) => (
                 <MessageBubble key={message.id} message={message} />
               ))}
-              {sending && <TypingIndicator />}
             </div>
           )}
         </div>
@@ -271,6 +277,7 @@ function ConversationRow({
 
 function MessageBubble({ message }: { message: MessageDto }) {
   const isUser = message.role === 'user';
+  const isStreaming = !isUser && message.content === '';
   return (
     <div className={cn('flex', isUser ? 'justify-end' : 'justify-start')}>
       <div className={cn('max-w-[85%] space-y-1.5', isUser && 'items-end')}>
@@ -282,7 +289,7 @@ function MessageBubble({ message }: { message: MessageDto }) {
               : 'rounded-bl-sm bg-muted text-foreground',
           )}
         >
-          {message.content}
+          {isStreaming ? <TypingDots /> : message.content}
         </div>
         {!isUser && (message.retrievedChunkIds.length > 0 || message.usage.totalTokens > 0) && (
           <div className="flex items-center gap-3 px-1 text-xs text-muted-foreground">
@@ -303,19 +310,17 @@ function MessageBubble({ message }: { message: MessageDto }) {
   );
 }
 
-function TypingIndicator() {
+function TypingDots() {
   return (
-    <div className="flex justify-start">
-      <div className="flex items-center gap-1.5 rounded-2xl rounded-bl-sm bg-muted px-4 py-3">
-        {[0, 150, 300].map((delay) => (
-          <span
-            key={delay}
-            className="h-2 w-2 animate-bounce rounded-full bg-muted-foreground/60"
-            style={{ animationDelay: `${delay}ms` }}
-          />
-        ))}
-      </div>
-    </div>
+    <span className="flex items-center gap-1 py-0.5">
+      {[0, 150, 300].map((delay) => (
+        <span
+          key={delay}
+          className="h-2 w-2 animate-bounce rounded-full bg-muted-foreground/60"
+          style={{ animationDelay: `${delay}ms` }}
+        />
+      ))}
+    </span>
   );
 }
 
